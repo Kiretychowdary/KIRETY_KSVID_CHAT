@@ -1,762 +1,477 @@
-/**
- * Chat Page Component
- * KSVID Chat Application - Main chat interface
- * Author: Kirety
- */
-
-import React, { useEffect, useState, useRef } from 'react';
-import styled from "styled-components";
-import { useNavigate } from 'react-router-dom';
-import Contacts from '../components/Contacts';
-import ChatContainer from '../components/ChatContainer';
-import VideoCall from '../components/VideoCall';
-import VoiceCall from '../components/VoiceCall';
-import axios from 'axios';
-import { allUsersRoute, host } from "../utils/APIRoutes";
-import robot from "../assets/robot.gif";
-import { io } from 'socket.io-client';
-
-const Container = styled.div`
-  height: 100vh;
-  width: 100vw;
-  display: flex;
-  background: #f5f7fa;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-
-  .chat-container {
-    display: flex;
-    width: 100%;
-    height: 100%;
-    max-width: 1400px;
-    margin: 0 auto;
-    background: white;
-    box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
-  }
-
-  .contacts-section {
-    width: 320px;
-    min-width: 280px;
-    background: #ffffff;
-    border-right: 1px solid #e1e5e9;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .chat-section {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    background: #fafbfc;
-    position: relative;
-  }
-
-  .welcome-screen {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    color: #6c757d;
-    text-align: center;
-    padding: 2rem;
-  }
-
-  .welcome-screen img {
-    width: 200px;
-    height: 200px;
-    margin-bottom: 2rem;
-    opacity: 0.8;
-  }
-
-  .welcome-screen h2 {
-    font-size: 1.5rem;
-    font-weight: 300;
-    margin-bottom: 0.5rem;
-    color: #495057;
-  }
-
-  .welcome-screen p {
-    font-size: 1rem;
-    color: #6c757d;
-    margin: 0;
-  }
-
-  .back-button {
-    display: none;
-    position: absolute;
-    top: 15px;
-    left: 15px;
-    background: #007bff;
-    color: white;
-    border: none;
-    border-radius: 50%;
-    width: 40px;
-    height: 40px;
-    cursor: pointer;
-    font-size: 1.2rem;
-    z-index: 100;
-    transition: background 0.2s ease;
-  }
-
-  .back-button:hover {
-    background: #0056b3;
-  }
-
-  /* Incoming Call Overlay - Perfect Styling */
-  .incoming-call-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(20, 20, 50, 0.98) 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 10000;
-    backdrop-filter: blur(8px);
-    animation: flashBackground 1.5s infinite;
-    user-select: none;
-  }
-
-  .incoming-call-popup {
-    background: linear-gradient(145deg, #ffffff 0%, #f8f9fc 50%, #e3f2ff 100%);
-    padding: 3rem 2.5rem 2.5rem 2.5rem;
-    border-radius: 30px;
-    text-align: center;
-    box-shadow: 
-      0 25px 80px rgba(0, 0, 0, 0.6),
-      0 0 0 1px rgba(255, 255, 255, 0.1),
-      inset 0 1px 0 rgba(255, 255, 255, 0.8);
-    min-width: 420px;
-    max-width: 500px;
-    animation: slideUpBounce 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275), glowPulse 2s infinite;
-    border: 2px solid transparent;
-    background-clip: padding-box;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .incoming-call-popup::before {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: -2px;
-    right: -2px;
-    bottom: -2px;
-    background: linear-gradient(45deg, #007bff, #00c6ff, #007bff, #0056b3);
-    background-size: 300% 300%;
-    border-radius: 32px;
-    z-index: -1;
-    animation: gradientShift 3s ease infinite;
-  }
-
-  .call-icon-big {
-    font-size: 5rem;
-    margin-bottom: 1rem;
-    animation: pulseBeat 1.5s infinite;
-    text-shadow: 0 0 20px rgba(0, 123, 255, 0.3);
-    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
-  }
-
-  .incoming-call-popup h1 {
-    color: #1a1a2e;
-    margin: 0.5rem 0;
-    font-size: 2.2rem;
-    font-weight: 800;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    letter-spacing: -0.5px;
-  }
-
-  .incoming-call-popup p {
-    color: #4a5568;
-    margin: 0.5rem 0 1.5rem 0;
-    font-size: 1.3rem;
-    font-weight: 600;
-  }
-
-  .ring-animation {
-    font-size: 3.5rem;
-    margin: 1.5rem 0;
-    animation: ringBounce 1s infinite, ringGlow 2s infinite;
-    filter: drop-shadow(0 0 10px rgba(255, 193, 7, 0.8));
-  }
-
-  .call-buttons {
-    display: flex;
-    gap: 1.5rem;
-    justify-content: center;
-    margin-top: 2rem;
-  }
-
-  .accept-call-btn, .reject-call-btn {
-    padding: 1.2rem 2.5rem;
-    border: none;
-    border-radius: 25px;
-    font-size: 1.3rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    min-width: 140px;
-    position: relative;
-    overflow: hidden;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
-  }
-
-  .accept-call-btn {
-    background: linear-gradient(135deg, #28a745 0%, #20c997 50%, #17a2b8 100%);
-    color: white;
-    border: 2px solid rgba(255, 255, 255, 0.2);
-  }
-
-  .accept-call-btn:hover {
-    background: linear-gradient(135deg, #218838 0%, #1e7e34 50%, #155724 100%);
-    transform: translateY(-3px) scale(1.05);
-    box-shadow: 0 12px 35px rgba(40, 167, 69, 0.4);
-  }
-
-  .accept-call-btn:active {
-    transform: translateY(-1px) scale(1.02);
-  }
-
-  .reject-call-btn {
-    background: linear-gradient(135deg, #dc3545 0%, #e74c3c 50%, #c0392b 100%);
-    color: white;
-    border: 2px solid rgba(255, 255, 255, 0.2);
-  }
-
-  .reject-call-btn:hover {
-    background: linear-gradient(135deg, #c82333 0%, #bd2130 50%, #721c24 100%);
-    transform: translateY(-3px) scale(1.05);
-    box-shadow: 0 12px 35px rgba(220, 53, 69, 0.4);
-  }
-
-  .reject-call-btn:active {
-    transform: translateY(-1px) scale(1.02);
-  }
-
-  /* Enhanced Animations */
-  @keyframes slideUpBounce {
-    0% {
-      opacity: 0;
-      transform: translateY(60px) scale(0.8);
-    }
-    70% {
-      opacity: 0.9;
-      transform: translateY(-10px) scale(1.05);
-    }
-    100% {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes pulseBeat {
-    0%, 100% { 
-      transform: scale(1); 
-      opacity: 1;
-    }
-    25% { 
-      transform: scale(1.1); 
-      opacity: 0.8;
-    }
-    50% { 
-      transform: scale(1.2); 
-      opacity: 0.6;
-    }
-    75% { 
-      transform: scale(1.1); 
-      opacity: 0.8;
-    }
-  }
-
-  @keyframes ringBounce {
-    0%, 20%, 50%, 80%, 100% { 
-      transform: translateY(0) rotate(0deg); 
-    }
-    40% { 
-      transform: translateY(-15px) rotate(-5deg); 
-    }
-    60% { 
-      transform: translateY(-8px) rotate(5deg); 
-    }
-  }
-
-  @keyframes ringGlow {
-    0%, 100% { 
-      text-shadow: 0 0 10px rgba(255, 193, 7, 0.8), 0 0 20px rgba(255, 193, 7, 0.4);
-    }
-    50% { 
-      text-shadow: 0 0 20px rgba(255, 193, 7, 1), 0 0 30px rgba(255, 193, 7, 0.6), 0 0 40px rgba(255, 193, 7, 0.3);
-    }
-  }
-
-  @keyframes flashBackground {
-    0%, 100% { 
-      background: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(20, 20, 50, 0.98) 100%);
-    }
-    50% { 
-      background: radial-gradient(circle, rgba(20, 50, 100, 0.95) 0%, rgba(0, 20, 80, 0.98) 100%);
-    }
-  }
-
-  @keyframes glowPulse {
-    0%, 100% { 
-      box-shadow: 
-        0 25px 80px rgba(0, 0, 0, 0.6),
-        0 0 0 1px rgba(255, 255, 255, 0.1),
-        inset 0 1px 0 rgba(255, 255, 255, 0.8);
-    }
-    50% { 
-      box-shadow: 
-        0 25px 80px rgba(0, 123, 255, 0.8),
-        0 0 0 1px rgba(0, 123, 255, 0.3),
-        inset 0 1px 0 rgba(255, 255, 255, 0.9),
-        0 0 50px rgba(0, 123, 255, 0.5);
-    }
-  }
-
-  @keyframes gradientShift {
-    0%, 100% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-  }
-
-  /* Mobile Responsive */
-  @media (max-width: 768px) {
-    .chat-container {
-      box-shadow: none;
-    }
-
-    .contacts-section {
-      width: 100%;
-      position: ${props => props.$showChat ? 'absolute' : 'static'};
-      left: ${props => props.$showChat ? '-100%' : '0'};
-      transition: left 0.3s ease;
-      z-index: 10;
-    }
-
-    .chat-section {
-      width: 100%;
-      position: ${props => props.$showChat ? 'static' : 'absolute'};
-      right: ${props => !props.$showChat ? '-100%' : '0'};
-      transition: right 0.3s ease;
-    }
-
-    .back-button {
-      display: ${props => props.$showChat ? 'flex' : 'none'};
-      align-items: center;
-      justify-content: center;
-    }
-    
-    .welcome-screen {
-      img {
-        width: 150px;
-        height: 150px;
-        margin-bottom: 1.5rem;
-      }
-      
-      h2 {
-        font-size: 1.3rem;
-      }
-      
-      p {
-        font-size: 0.9rem;
-      }
-    }
-
-    /* Mobile Incoming Call Styling */
-    .incoming-call-popup {
-      min-width: 320px;
-      max-width: 90vw;
-      padding: 2.5rem 2rem;
-      margin: 1rem;
-    }
-
-    .incoming-call-popup h1 {
-      font-size: 1.8rem;
-    }
-
-    .incoming-call-popup p {
-      font-size: 1.1rem;
-    }
-
-    .call-icon-big {
-      font-size: 4rem;
-    }
-
-    .ring-animation {
-      font-size: 3rem;
-    }
-
-    .call-buttons {
-      flex-direction: column;
-      gap: 1rem;
-      align-items: center;
-    }
-
-    .accept-call-btn, .reject-call-btn {
-      width: 100%;
-      max-width: 250px;
-      padding: 1rem 2rem;
-      font-size: 1.1rem;
-    }
-  }
-  
-  @media (max-width: 480px) {
-    .back-button {
-      width: 36px;
-      height: 36px;
-      top: 12px;
-      left: 12px;
-      font-size: 1rem;
-    }
-    
-    .welcome-screen {
-      padding: 1rem;
-      
-      img {
-        width: 120px;
-        height: 120px;
-        margin-bottom: 1rem;
-      }
-      
-      h2 {
-        font-size: 1.2rem;
-        margin-bottom: 0.4rem;
-      }
-      
-      p {
-        font-size: 0.85rem;
-      }
-    }
-  }
-`;
+import { lazy, Suspense, useEffect, useState, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  FiMessageSquare,
+  FiUser,
+  FiLogOut,
+  FiArrowUpRight,
+  FiPhone,
+  FiVideo,
+  FiX,
+  FiArrowRight,
+  FiImage,
+  FiMoon,
+  FiSun,
+  FiUsers,
+} from "react-icons/fi";
+import CreateGroup from "../components/CreateGroup";
+import Contacts from "../components/Contacts";
+import ChatContainer from "../components/ChatContainer";
+import Brand from "../components/Brand";
+import Avatar from "../components/Avatar";
+import Dialog from "../components/Dialog";
+import axios from "axios";
+import { ToastContainer, toast } from "react-toastify";
+import {
+  allUsersRoute,
+  host,
+  groupsRoute,
+  unreadRoute,
+  logoutRoute,
+} from "../utils/APIRoutes";
+import { io } from "socket.io-client";
+import useLocalPreference from "../hooks/useLocalPreference";
+const CallSession = lazy(() => import("../components/CallSession"));
 
 export default function Chat() {
+  const [theme, setTheme] = useLocalPreference(
+    "ksvid-theme",
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light",
+    (value) => ["dark", "light"].includes(value),
+  );
   const socket = useRef();
+  const callRef = useRef(null);
   const navigate = useNavigate();
-
   const [contacts, setContacts] = useState([]);
-  const [currentUser, setCurrentUser] = useState(undefined);
-  const [currentChat, setCurrentChat] = useState(undefined);
-  const [isLoading, setIsLoading] = useState(true);
-  
-  // Call-related states
-  const [isVideoCall, setIsVideoCall] = useState(false);
-  const [isVoiceCall, setIsVoiceCall] = useState(false);
+  const [groups, setGroups] = useState([]);
+  const [unread, setUnread] = useState({});
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [currentChat, setCurrentChat] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
-  const [callType, setCallType] = useState(null);
-
-  const handleChatChange = (chat) => {
-    setCurrentChat(chat);
-  };
-
-  const handleBackToContacts = () => {
-    setCurrentChat(undefined);
-  };
-
-  // Call handlers
-  const handleVoiceCall = () => {
-    if (currentChat && socket.current) {
-      console.log('🔄 Initiating voice call to:', currentChat.username);
-      
-      // Emit voice call event to server
-      socket.current.emit('voice-call', {
-        to: currentChat._id,
-        from: currentUser._id,
-        callerName: currentUser.username,
-        roomId: `${currentUser._id}-${currentChat._id}`,
-        signal: null // Will be set up by WebRTC
-      });
-      
-      // Set up outgoing call interface
-      setIsVoiceCall(true);
-      setCallType('voice');
-      
-      console.log('📞 Voice call initiated');
-    }
-  };
-
-  const handleVideoCall = () => {
-    if (currentChat && socket.current) {
-      console.log('🔄 Initiating video call to:', currentChat.username);
-      
-      // Emit video call event to server
-      socket.current.emit('video-call', {
-        to: currentChat._id,
-        from: currentUser._id,
-        callerName: currentUser.username,
-        roomId: `${currentUser._id}-${currentChat._id}`,
-        signal: null // Will be set up by WebRTC
-      });
-      
-      // Set up outgoing call interface
-      setIsVideoCall(true);
-      setCallType('video');
-      
-      console.log('📹 Video call initiated');
-    }
-  };
-
-  const handleEndCall = () => {
-    setIsVoiceCall(false);
-    setIsVideoCall(false);
-    setIncomingCall(null);
-    setCallType(null);
-  };
-
+  const [activeCall, setActiveCall] = useState(null);
+  const [contactsError, setContactsError] = useState(false);
+  const [loadingContacts, setLoadingContacts] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [connected, setConnected] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   useEffect(() => {
-    const checkUser = async () => {
-      const user = localStorage.getItem('chat-app-user');
-      if (!user) {
-        navigate('/login');
-      } else {
-        const storedUser = JSON.parse(user);
-        setCurrentUser(storedUser);
-        setIsLoading(false);
-      }
-    };
-    checkUser();
+    try {
+      const user = JSON.parse(localStorage.getItem("chat-app-user"));
+      if (!user?._id || !user.token) throw new Error("Missing user");
+      setCurrentUser(user);
+    } catch {
+      localStorage.removeItem("chat-app-user");
+      navigate("/login", { replace: true });
+    }
   }, [navigate]);
-
   useEffect(() => {
-    if (currentUser) {
-      socket.current = io(host);
-      socket.current.emit('add-user', currentUser._id);
-      
-      // Listen for incoming calls
-      socket.current.on('incoming-voice-call', (callData) => {
-        console.log('🔊 INCOMING VOICE CALL detected!');
-        console.log('📞 Call details:', callData);
-        
-        setIncomingCall({ ...callData, type: 'voice' });
-        setCallType('voice');
-        
-        // Make sure to show some visual indication
-        alert('📞 INCOMING VOICE CALL from ' + callData.from + '! Check the overlay to answer.');
-        
-        // Play notification sound
-        try {
-          const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLQdFKxMNlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlW8vDpIgK9jGQJzMOzz8vP/M5Zds');
-          audio.play().catch(() => console.log('Audio notification failed'));
-        } catch (error) {
-          console.log('Audio notification error:', error);
-        }
-      });
-
-      socket.current.on('incoming-video-call', (callData) => {
-        console.log('📹 INCOMING VIDEO CALL detected!');
-        console.log('📞 Call details:', callData);
-        
-        setIncomingCall({ ...callData, type: 'video' });
-        setCallType('video');
-        
-        // Make sure to show some visual indication
-        alert('📹 INCOMING VIDEO CALL from ' + callData.from + '! Check the overlay to answer.');
-        
-        // Play notification sound
-        try {
-          const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLQdFKxMNlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlS8rDpUvKw6VLysOlW8vDpIgK9jGQJzMOzz8vP/M5Zds');
-          audio.play().catch(() => console.log('Audio notification failed'));
-        } catch (error) {
-          console.log('Audio notification error:', error);
-        }
-      });
-
-      // Handle call responses
-      socket.current.on('call-accepted', (data) => {
-        console.log('Call accepted by:', data.from);
-        // The call components will handle the WebRTC signaling
-      });
-
-      socket.current.on('call-rejected', () => {
-        console.log('Call was rejected');
-        handleEndCall();
-      });
-
-      socket.current.on('call-ended', () => {
-        console.log('Call ended');
-        handleEndCall();
-      });
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
-    const fetchContacts = async () => {
-      if (currentUser) {
-        try {
-          const { data } = await axios.get(`${allUsersRoute}/${currentUser._id}`);
-          setContacts(data.data);
-        } catch (error) {
-          console.error('Failed to fetch contacts', error);
-        }
-      }
+    if (!currentUser) return;
+    const connection = io(host, { auth: { token: currentUser.token } });
+    socket.current = connection;
+    let refreshTimer;
+    const refreshUnread = () => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(
+        () =>
+          axios
+            .get(unreadRoute)
+            .then(({ data }) => setUnread(data.data))
+            .catch(() => {}),
+        100,
+      );
     };
-    fetchContacts();
+    connection.on("msg-receive", (data) => {
+      if (data.from !== currentUser._id)
+        connection.emit("message-delivered", { id: data.id });
+      refreshUnread();
+    });
+    connection.on("message-status", refreshUnread);
+    connection.on("group-created", (group) =>
+      setGroups((previous) =>
+        previous.some((item) => item._id === group._id)
+          ? previous
+          : [group, ...previous],
+      ),
+    );
+    window.addEventListener("focus", refreshUnread);
+    connection.on("connect", () => {
+      refreshUnread();
+      setConnected(true);
+    });
+    connection.on("disconnect", () => setConnected(false));
+    connection.on("connect_error", (error) => {
+      setConnected(false);
+      if (error.message === "Authentication required") {
+        localStorage.removeItem("chat-app-user");
+        navigate("/login", { replace: true });
+      }
+    });
+    const incoming = (type) => (data) => {
+      if (!data.signal || !data.fromUserId) return;
+      if (callRef.current) {
+        connection.emit("reject-call", {
+          to: data.fromUserId,
+          from: currentUser._id,
+        });
+        return;
+      }
+      callRef.current = data.fromUserId;
+      setIncomingCall({ ...data, type });
+    };
+    connection.on("incoming-voice-call", incoming("voice"));
+    connection.on("incoming-video-call", incoming("video"));
+    connection.on("call-ended", ({ from }) => {
+      if (callRef.current === from) {
+        callRef.current = null;
+        setIncomingCall(null);
+        setActiveCall(null);
+      }
+    });
+    return () => {
+      clearTimeout(refreshTimer);
+      window.removeEventListener("focus", refreshUnread);
+      connection.disconnect();
+      socket.current = null;
+    };
   }, [currentUser, navigate]);
-
-  if (isLoading) {
+  useEffect(() => {
+    if (!currentUser) return;
+    const controller = new AbortController();
+    setLoadingContacts(true);
+    setContactsError(false);
+    Promise.all([
+      axios.get(allUsersRoute + "/" + currentUser._id, {
+        signal: controller.signal,
+      }),
+      axios.get(groupsRoute, { signal: controller.signal }),
+    ])
+      .then(([people, rooms]) => {
+        setContacts(people.data.data);
+        setGroups(rooms.data.data);
+      })
+      .catch((error) => {
+        if (error.code !== "ERR_CANCELED") setContactsError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingContacts(false);
+      });
+    return () => controller.abort();
+  }, [currentUser, retry]);
+  const endCall = () => {
+    callRef.current = null;
+    setActiveCall(null);
+    setIncomingCall(null);
+  };
+  const startCall = (type) => {
+    if (!socket.current?.connected) {
+      toast.error("Connect to chat before calling.");
+      return;
+    }
+    if (callRef.current || !currentChat || currentChat.isGroup) return;
+    callRef.current = currentChat._id;
+    setActiveCall({ type, contact: currentChat, isIncoming: false });
+  };
+  const answer = () => {
+    const contact = contacts.find(
+      (user) => user._id === incomingCall.fromUserId,
+    ) || { _id: incomingCall.fromUserId, username: incomingCall.from };
+    setActiveCall({
+      type: incomingCall.type,
+      contact,
+      isIncoming: true,
+      signal: incomingCall.signal,
+    });
+    setCurrentChat(contact);
+    setIncomingCall(null);
+  };
+  const reject = () => {
+    socket.current?.emit("reject-call", {
+      to: incomingCall.fromUserId,
+      from: currentUser._id,
+    });
+    endCall();
+  };
+  const logout = async () => {
+    try {
+      await axios.post(logoutRoute);
+    } catch {
+      /* Always clear the local session. */
+    }
+    socket.current?.disconnect();
+    localStorage.removeItem("chat-app-user");
+    navigate("/login");
+  };
+  if (!currentUser)
     return (
-      <Container>
-        <div className="chat-container">
-          <div className="welcome-screen">
-            <h2>Loading...</h2>
-            <p>Please wait while we set up your chat</p>
-          </div>
-        </div>
-      </Container>
-    );
-  }
-
-  if (!currentUser) {
-    return (
-      <Container>
-        <div className="chat-container">
-          <div className="welcome-screen">
-            <h2>Authentication Required</h2>
-            <p>Please log in to access the chat</p>
-          </div>
-        </div>
-      </Container>
-    );
-  }
-
-
-
-  return (
-  <Container $showChat={!!currentChat}>
-
-
-      {/* Incoming Call Overlay */}
-      {incomingCall && (
-        <div className="incoming-call-overlay">
-          <div className="incoming-call-popup">
-            <div className="call-icon-big">
-              {callType === 'video' ? '📹' : '📞'}
-            </div>
-            <h1>
-              🔔 INCOMING {callType === 'video' ? 'VIDEO' : 'VOICE'} CALL
-            </h1>
-            <p>
-              From: <strong style={{color: '#007bff', fontSize: '1.4rem'}}>{incomingCall.from}</strong>
-            </p>
-            <div className="ring-animation">📞</div>
-            <div className="call-buttons">
-              <button 
-                className="accept-call-btn"
-                onClick={() => {
-                  console.log('🟢 Accepting incoming call:', callType, 'from:', incomingCall.from);
-                  
-                  // First, emit accept-call to the server
-                  socket.current.emit('accept-call', {
-                    to: incomingCall.fromUserId,
-                    signal: null // Will be handled by WebRTC peer
-                  });
-                  
-                  // Set the current chat to the caller if not already set
-                  if (!currentChat || currentChat._id !== incomingCall.fromUserId) {
-                    const callerChat = {
-                      _id: incomingCall.fromUserId,
-                      username: incomingCall.from,
-                      email: incomingCall.from + '@example.com'
-                    };
-                    setCurrentChat(callerChat);
-                  }
-                  
-                  // Clear the incoming call overlay first
-                  setIncomingCall(null);
-                  
-                  // Set up the call interface based on call type
-                  if (callType === 'video') {
-                    setIsVideoCall(true);
-                    setIsVoiceCall(false);
-                  } else {
-                    setIsVoiceCall(true);
-                    setIsVideoCall(false);
-                  }
-                  
-                  console.log('✅ Call accepted and interface set up');
-                }}
-              >
-                ✅ ANSWER CALL
-              </button>
-              <button 
-                className="reject-call-btn"
-                onClick={() => {
-                  console.log('🔴 Rejecting incoming call from:', incomingCall.from);
-                  socket.current.emit('reject-call', {
-                    to: incomingCall.fromUserId
-                  });
-                  setIncomingCall(null);
-                  setCallType(null);
-                  console.log('❌ Call rejected');
-                }}
-              >
-                ❌ REJECT
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      
-      <div className="chat-container">
-        {/* Contacts Section */}
-        <div className="contacts-section">
-          <Contacts 
-            contacts={contacts} 
-            currentUser={currentUser} 
-            changeChat={handleChatChange} 
-          />
-        </div>
-
-        {/* Chat Section */}
-        <div className="chat-section">
-          {currentChat && (
-            <button className="back-button" onClick={handleBackToContacts}>
-              ←
-            </button>
-          )}
-          
-          {currentChat ? (
-            <ChatContainer 
-              currentChat={currentChat} 
-              currentUser={currentUser} 
-              socket={socket}
-              onVoiceCall={handleVoiceCall}
-              onVideoCall={handleVideoCall}
-            />
-          ) : (
-            <div className="welcome-screen">
-              <img src={robot} alt="Welcome Robot" />
-              <h2>Welcome to KSVID Chat</h2>
-              <p>Select a contact to start chatting</p>
-            </div>
-          )}
-        </div>
+      <div className="ksvid-ui app-loading" role="status">
+        <Brand />
+        <p>Opening your space…</p>
       </div>
-      
-      {/* Call Components */}
-      {isVoiceCall && (
-        <VoiceCall
-          socket={socket}
-          currentUser={currentUser}
-          currentChat={currentChat}
-          onEndCall={handleEndCall}
-          isIncoming={incomingCall ? true : false}
+    );
+  return (
+    <div
+      data-theme={theme}
+      className={`ksvid-ui workspace ${currentChat ? "has-conversation" : ""}`}
+    >
+      <ToastContainer position="top-right" theme={theme} />
+      <nav className="navigation-rail" aria-label="Main navigation">
+        <button
+          className="rail-brand"
+          onClick={() => setCurrentChat(null)}
+          aria-label="KSVID home"
+        >
+          <Brand compact />
+        </button>
+        <div className="rail-middle">
+          <button
+            className="rail-button selected"
+            aria-label="Messages"
+            title="Messages"
+            onClick={() => setCurrentChat(null)}
+          >
+            <FiMessageSquare />
+            <span>Chats</span>
+          </button>
+          <button
+            className={`rail-button ${profileOpen ? "selected" : ""}`}
+            aria-label="Your profile"
+            title="Your profile"
+            onClick={() => setProfileOpen(true)}
+          >
+            <FiUser />
+            <span>Profile</span>
+          </button>
+        </div>
+        <div className="rail-bottom">
+          <button
+            className="rail-button"
+            aria-label="Log out"
+            title="Log out"
+            onClick={logout}
+          >
+            <FiLogOut />
+          </button>
+          <button
+            className="rail-profile"
+            onClick={() => setProfileOpen(true)}
+            aria-label="Open your profile"
+          >
+            <Avatar user={currentUser} size="small" />
+          </button>
+        </div>
+      </nav>
+      <div className="workspace-body">
+        <header className="workspace-topbar">
+          <Brand />
+          <div className="topbar-right">
+            <button
+              className="icon-button theme-toggle"
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+              aria-label={
+                theme === "light"
+                  ? "Switch to dark theme"
+                  : "Switch to light theme"
+              }
+              title={theme === "light" ? "Dark theme" : "Light theme"}
+            >
+              {theme === "light" ? <FiMoon /> : <FiSun />}
+            </button>
+            <span
+              className={`connection-pill ${connected ? "is-connected" : ""}`}
+              role="status"
+            >
+              <i />
+              {connected ? "Connected" : "Reconnecting…"}
+            </span>
+            <span className="topbar-divider" />
+            <span className="topbar-greeting">
+              Hello, <strong>{currentUser.username}</strong>
+            </span>
+            <button
+              className="icon-button mobile-profile"
+              onClick={() => setProfileOpen(true)}
+              aria-label="Your profile"
+            >
+              <FiUser />
+            </button>
+          </div>
+        </header>
+        <div className="workspace-content">
+          <Contacts
+            contacts={[...groups, ...contacts]}
+            unread={unread}
+            onCreateGroup={() => setCreatingGroup(true)}
+            currentUser={currentUser}
+            currentChat={currentChat}
+            changeChat={setCurrentChat}
+            loading={loadingContacts}
+            error={contactsError}
+            retry={() => setRetry((value) => value + 1)}
+          />
+          <main className="conversation-area">
+            {currentChat ? (
+              <ChatContainer
+                key={currentChat._id}
+                currentChat={currentChat}
+                currentUser={currentUser}
+                socket={socket}
+                connected={connected}
+                theme={theme}
+                onBack={() => setCurrentChat(null)}
+                onVoiceCall={() => startCall("voice")}
+                onVideoCall={() => startCall("video")}
+              />
+            ) : (
+              <div className="welcome-space">
+                <div className="welcome-topline">
+                  <span className="eyebrow">
+                    LESS DISTANCE. MORE CONNECTION.
+                  </span>
+                  <span>KSVID / CHAT</span>
+                </div>
+                <div className="welcome-content">
+                  <div className="welcome-art" aria-hidden="true">
+                    <div className="orbit orbit-one" />
+                    <div className="orbit orbit-two" />
+                    <span className="floating-note note-hello">
+                      Hello there <span>✦</span>
+                    </span>
+                    <div className="welcome-symbol">
+                      <FiMessageSquare />
+                    </div>
+                    <span className="floating-note note-reply">
+                      So good to see you.
+                    </span>
+                    <span className="art-dot dot-one" />
+                    <span className="art-dot dot-two" />
+                  </div>
+                  <span className="eyebrow">YOUR PEOPLE, ONE MESSAGE AWAY</span>
+                  <h2>
+                    A little hello.
+                    <br />
+                    <em>A lot of possibility.</em>
+                  </h2>
+                  <p>
+                    Catch up, share the everyday, or simply be there.
+                    <br />
+                    Your next good conversation starts here.
+                  </p>
+                  {contacts.length > 0 && (
+                    <button
+                      className="primary-button"
+                      onClick={() => setCurrentChat(contacts[0])}
+                    >
+                      Start a conversation <FiArrowRight />
+                    </button>
+                  )}
+                </div>
+                <div className="welcome-features">
+                  <div>
+                    <FiMessageSquare />
+                    <span>Make it a message</span>
+                  </div>
+                  <div>
+                    <FiPhone />
+                    <span>Hear a familiar voice</span>
+                  </div>
+                  <div>
+                    <FiImage />
+                    <span>Share a little moment</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+        <footer className="workspace-footer">
+          <span>Made for your everyday conversations.</span>
+          <span>
+            Stay close. <span className="footer-spark">✦</span>
+          </span>
+        </footer>
+      </div>
+      {creatingGroup && (
+        <CreateGroup
+          contacts={contacts}
+          onClose={() => setCreatingGroup(false)}
+          onCreated={(group) => {
+            setGroups((previous) =>
+              previous.some((item) => item._id === group._id)
+                ? previous
+                : [group, ...previous],
+            );
+            setCurrentChat(group);
+          }}
         />
       )}
-      
-      {isVideoCall && (
-        <VideoCall
-          socket={socket}
-          currentUser={currentUser}
-          currentChat={currentChat}
-          onEndCall={handleEndCall}
-          isIncoming={incomingCall ? true : false}
-        />
+      {profileOpen && (
+        <Dialog label="Your profile" onClose={() => setProfileOpen(false)}>
+          <button
+            className="dialog-close icon-button"
+            aria-label="Close profile"
+            onClick={() => setProfileOpen(false)}
+          >
+            <FiX />
+          </button>
+          <span className="eyebrow">YOUR CORNER OF KSVID</span>
+          <Avatar user={currentUser} size="large" />
+          <h2>{currentUser.username}</h2>
+          <p className="profile-email">{currentUser.email}</p>
+          <button
+            className="primary-button"
+            onClick={() => navigate("/avatar")}
+          >
+            Change your avatar <FiArrowUpRight />
+          </button>
+          <button className="text-button" onClick={logout}>
+            <FiLogOut /> Log out
+          </button>
+        </Dialog>
       )}
-    </Container>
+      {incomingCall && (
+        <Dialog
+          label="Incoming call"
+          onClose={reject}
+          className="incoming-dialog"
+        >
+          <span className="eyebrow">SOMEONE’S REACHING OUT</span>
+          <div className="incoming-avatar">
+            <Avatar user={{ username: incomingCall.from }} size="large" />
+          </div>
+          <h2>{incomingCall.from}</h2>
+          <p>Incoming {incomingCall.type} call</p>
+          <div className="incoming-actions">
+            <button className="decline-button" onClick={reject}>
+              <FiX /> Decline
+            </button>
+            <button className="primary-button" onClick={answer}>
+              {incomingCall.type === "video" ? <FiVideo /> : <FiPhone />} Answer
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {activeCall && (
+        <Suspense
+          fallback={
+            <div className="call-loading" role="status">
+              Preparing your call…
+            </div>
+          }
+        >
+          <CallSession
+            socket={socket}
+            currentUser={currentUser}
+            currentChat={activeCall.contact}
+            onEndCall={endCall}
+            isIncoming={activeCall.isIncoming}
+            callerSignal={activeCall.signal}
+            video={activeCall.type === "video"}
+          />
+        </Suspense>
+      )}
+    </div>
   );
 }

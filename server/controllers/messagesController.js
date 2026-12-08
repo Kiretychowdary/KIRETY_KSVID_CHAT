@@ -1,91 +1,116 @@
-/**
- * Messages Controller - Handles chat message operations
- * KSVID Chat Application
- * Author: Kirety
- */
-
 const Message = require("../model/messageModel");
-
-/**
- * Add a new message to the database
- */
+const {
+  conversation,
+  project,
+  broadcast,
+  receipt,
+  problem,
+  validId,
+} = require("../services/conversations");
 module.exports.addMessage = async (req, res, next) => {
   try {
-    const { from, to, message } = req.body;
-    
-    // Validate input
-    if (!from || !to || !message) {
-      return res.status(400).json({ 
-        success: false,
-        message: "From, to, and message fields are required" 
+    const { message, replyTo } = req.body;
+    if (
+      typeof message !== "string" ||
+      !message.trim() ||
+      message.trim().length > 1000
+    )
+      throw problem(400, "Messages must contain 1 to 1000 characters.");
+    const thread = await conversation(req.user._id, req.body);
+    let reply = null;
+    if (replyTo) {
+      if (!validId(replyTo)) throw problem(400, "Invalid reply");
+      const original = await Message.findOne({
+        ...thread.filter,
+        _id: replyTo,
       });
+      if (!original)
+        throw problem(400, "Reply must belong to this conversation");
+      reply = {
+        id: original._id,
+        text: original.message.text.slice(0, 240),
+        senderName: original.senderName || "Member",
+      };
     }
-
-    // Create new message
-    const newMessage = await Message.create({
-      message: { text: message },
-      users: [from, to],
-      sender: from
+    const saved = await Message.create({
+      message: { text: message.trim() },
+      users: thread.members,
+      sender: req.user._id,
+      senderName: req.user.username,
+      group: thread.group?._id || null,
+      reply,
     });
-
-    if (newMessage) {
-      console.log(`📤 Message sent from ${from} to ${to}`);
-      res.status(201).json({ 
+    broadcast(req.app.get("io"), saved);
+    res
+      .status(201)
+      .json({
         success: true,
-        message: "Message sent successfully",
-        data: newMessage
+        data: {
+          ...project(saved, req.user._id),
+          _id: saved._id,
+          createdAt: saved.createdAt,
+        },
       });
-    } else {
-      res.status(400).json({ 
-        success: false,
-        message: "Failed to send message" 
-      });
-    }
-
   } catch (error) {
-    console.error("Add message error:", error);
     next(error);
   }
 };
-
-/**
- * Get all messages between two users
- */
 module.exports.getAllMessage = async (req, res, next) => {
   try {
-    const { from, to } = req.body;
-    
-    // Validate input
-    if (!from || !to) {
-      return res.status(400).json({ 
-        success: false,
-        message: "From and to user IDs are required" 
-      });
-    }
-
-    // Find all messages between the two users
-    const messages = await Message.find({
-      users: {
-        $all: [from, to],
-      }
-    }).sort({ updatedAt: 1 });
-
-    // Project messages to include only necessary fields
-    const projectedMessages = messages.map((msg) => ({
-      fromSelf: msg.sender.toString() === from,
-      message: msg.message.text,
-      timestamp: msg.createdAt
-    }));
-
-    console.log(`📋 Retrieved ${projectedMessages.length} messages between ${from} and ${to}`);
-
+    const thread = await conversation(req.user._id, req.body);
+    const messages = await Message.find(thread.filter).sort({
+      createdAt: 1,
+      _id: 1,
+    });
+    const ids = messages
+      .filter((message) => String(message.sender) !== String(req.user._id))
+      .map((message) => String(message._id));
+    for (let offset = 0; offset < ids.length; offset += 200)
+      await receipt(
+        req.app.get("io"),
+        req.user._id,
+        ids.slice(offset, offset + 200),
+      );
     res.json({
       success: true,
-      data: projectedMessages
+      data: messages.map((message) => project(message, req.user._id)),
     });
-
   } catch (error) {
-    console.error("Get messages error:", error);
+    next(error);
+  }
+};
+module.exports.markRead = async (req, res, next) => {
+  try {
+    if (
+      !Array.isArray(req.body.ids) ||
+      req.body.ids.length > 200 ||
+      !req.body.ids.every(validId)
+    )
+      throw problem(400, "Provide up to 200 message IDs");
+    await receipt(req.app.get("io"), req.user._id, req.body.ids, true);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+};
+module.exports.unread = async (req, res, next) => {
+  try {
+    const rows = await Message.aggregate([
+      {
+        $match: {
+          users: req.user._id,
+          sender: { $ne: req.user._id },
+          readBy: { $ne: req.user._id },
+        },
+      },
+      {
+        $group: { _id: { $ifNull: ["$group", "$sender"] }, count: { $sum: 1 } },
+      },
+    ]);
+    res.json({
+      data: Object.fromEntries(rows.map((row) => [String(row._id), row.count])),
+    });
+  } catch (error) {
     next(error);
   }
 };

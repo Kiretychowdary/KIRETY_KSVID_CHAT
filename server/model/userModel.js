@@ -40,8 +40,6 @@ const userSchema = new mongoose.Schema({
   timestamps: true // Adds createdAt and updatedAt fields
 });
 
-// Index for better query performance
-userSchema.index({ username: 1 });
-userSchema.index({ email: 1 });
+// unique: true above already creates the username and email indexes.
 
 module.exports = mongoose.model('User', userSchema);

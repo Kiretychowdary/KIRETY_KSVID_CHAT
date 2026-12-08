@@ -42,7 +42,7 @@ function Login() {
           setTimeout(() => navigate("/chat"), 1200);
         }
       } catch (error) {
-        toast.error("Check the credentials");
+        toast.error(error.response?.data?.message || "Could not log in. Check your connection and try again.");
       }
     }
   }
@@ -74,11 +74,12 @@ function Login() {
           <h1 className="heading">KSVID_CHAT_APPLICATION</h1>
           <form className="form" onSubmit={handleSubmit}>
             <span className="input-span">
-              <label htmlFor="text" className="label">
+              <label htmlFor="username" className="label">
                 Username
               </label>
               <input
                 placeholder="Username"
+                id="username"
                 name="username"
                 type="text"
                 value={values.username}
@@ -94,6 +95,7 @@ function Login() {
               <input
                 type="password"
                 placeholder="Password"
+                id="password"
                 name="password"
                 value={values.password}
                 onChange={handleChange}

@@ -15,8 +15,8 @@ export default defineConfig({
     alias: {
       buffer: 'buffer',
       process: 'process/browser',
-      events: 'events',
-      util: 'util',
+      events: 'events/',
+      util: 'util/',
     },
   },
   server: {

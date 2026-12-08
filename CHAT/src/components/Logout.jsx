@@ -8,13 +8,13 @@ import {BiPowerOff} from "react-icons/bi";
 export default function Logout() {
     const navigate =useNavigate();
     const handleClick=async()=>{
-        localStorage.clear();
+        localStorage.removeItem('chat-app-user');
         navigate("/");
     
     }
     return(
-        <Button>
-            <BiPowerOff onClick={handleClick}/>
+        <Button onClick={handleClick} aria-label="Log out">
+            <BiPowerOff />
         </Button>
     )
 }
@@ -29,7 +29,7 @@ const Button=styled.button`
     border:none;
     cursor:pointer;
     svg{
-    color:$ebe7ff
+    color:#ebe7ff;
     font-size:1.5rem;
     
     }

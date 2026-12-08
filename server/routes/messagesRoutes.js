@@ -1,17 +1,12 @@
-/**
- * Message Routes - Handles message-related API endpoints
- * KSVID Chat Application
- * Author: Kirety
- */
-
 const router = require("express").Router();
-const { 
-  addMessage, 
-  getAllMessage 
+const {
+  addMessage,
+  getAllMessage,
+  markRead,
+  unread,
 } = require("../controllers/messagesController");
-
-// Message routes
 router.post("/addmsg", addMessage);
 router.post("/getmsg", getAllMessage);
-
-module.exports = router;  
+router.post("/read", markRead);
+router.get("/unread", unread);
+module.exports = router;
