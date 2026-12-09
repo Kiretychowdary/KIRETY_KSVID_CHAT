@@ -20,6 +20,7 @@ export default function CallSession({
   onEndCall,
   isIncoming = false,
   callerSignal = null,
+  callId,
   video = false,
 }) {
   const localMedia = useRef(null);
@@ -49,7 +50,7 @@ export default function CallSession({
       peer?.destroy();
       connection?.emit("end-call", {
         to: currentChat._id,
-        from: currentUser._id,
+        callId,
       });
     };
     const accepted = ({ signal, from }) => {
@@ -100,7 +101,7 @@ export default function CallSession({
             isIncoming ? "accept-call" : video ? "video-call" : "voice-call",
             {
               to: currentChat._id,
-              from: currentUser._id,
+              callId,
               callerName: currentUser.username,
               signal,
             },
@@ -149,13 +150,14 @@ export default function CallSession({
     currentUser.username,
     isIncoming,
     callerSignal,
+    callId,
     video,
   ]);
 
   const end = () => {
     socket.current?.emit("end-call", {
       to: currentChat._id,
-      from: currentUser._id,
+      callId,
     });
     onEndCall();
   };

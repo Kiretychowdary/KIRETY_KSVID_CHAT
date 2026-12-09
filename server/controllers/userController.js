@@ -154,7 +154,12 @@ module.exports.setAvatar = async (req, res, next) => {
     const userId = req.params.id;
     const { image } = req.body;
 
-    if (typeof image !== "string" || !image || image.length > 200000) {
+    if (
+      typeof image !== "string" ||
+      !image ||
+      !(image.length <= 200000 && /^[A-Za-z0-9+/=]+$/.test(image)) &&
+        !(image.length <= 500 && /^https:\/\/res\.cloudinary\.com\/[a-z0-9_-]+\/image\/upload\//i.test(image))
+    ) {
       return res.status(400).json({
         success: false,
         message: "Avatar image is required",

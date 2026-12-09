@@ -28,3 +28,4 @@ export const groupsRoute = `${host}/api/groups`;
 export const unreadRoute = `${host}/api/messages/unread`;
 export const readMessagesRoute = `${host}/api/messages/read`;
 export const logoutRoute = `${host}/api/auth/logout`;
+export const callsRoute = `${host}/api/calls`;

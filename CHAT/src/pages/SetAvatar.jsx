@@ -11,6 +11,7 @@ import multiavatar from "@multiavatar/multiavatar";
 import Brand from "../components/Brand";
 import Avatar from "../components/Avatar";
 import { setAvatarRoute } from "../utils/APIRoutes";
+import { uploadIcon } from "../utils/iconUpload";
 
 const makeAvatars = () =>
   Array.from({ length: 8 }, () => btoa(multiavatar(crypto.randomUUID())));
@@ -21,6 +22,8 @@ export default function SetAvatar() {
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [customIcon, setCustomIcon] = useState("");
+  const [uploading, setUploading] = useState(false);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("chat-app-user"));
@@ -31,12 +34,12 @@ export default function SetAvatar() {
     }
   }, [navigate]);
   const save = async () => {
-    if (selected === null || busy) return;
+    if ((selected === null && !customIcon) || busy || uploading) return;
     setBusy(true);
     setError("");
     try {
       const { data } = await axios.post(`${setAvatarRoute}/${user._id}`, {
-        image: avatars[selected],
+        image: customIcon || avatars[selected],
       });
       if (!data.isSet) throw new Error("Avatar not saved");
       localStorage.setItem(
@@ -82,13 +85,32 @@ export default function SetAvatar() {
             user={{
               ...user,
               avatarImage:
-                selected === null ? user?.avatarImage : avatars[selected],
+                customIcon || (selected === null ? user?.avatarImage : avatars[selected]),
             }}
             size="hero"
           />
           <strong>{user?.username || "Your profile"}</strong>
           <span>{selected === null ? "Make it yours" : "Looking good!"}</span>
         </div>
+        <label className="icon-upload-label">
+          Upload your photo
+          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || uploading}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setUploading(true);
+              setError("");
+              try {
+                setCustomIcon(await uploadIcon(file));
+                setSelected(null);
+              } catch (uploadError) {
+                setError(uploadError.message);
+              } finally {
+                setUploading(false);
+                event.target.value = "";
+              }
+            }} />
+        </label>
         <div
           className="avatar-options"
           role="group"
@@ -101,7 +123,7 @@ export default function SetAvatar() {
               aria-label={`Choose avatar ${index + 1}`}
               aria-pressed={selected === index}
               className={selected === index ? "chosen" : ""}
-              onClick={() => setSelected(index)}
+              onClick={() => { setSelected(index); setCustomIcon(""); }}
             >
               <img src={`data:image/svg+xml;base64,${avatar}`} alt="" />
               {selected === index && (
@@ -130,9 +152,9 @@ export default function SetAvatar() {
         <button
           className="primary-button"
           onClick={save}
-          disabled={!user || selected === null || busy}
+          disabled={!user || (selected === null && !customIcon) || busy || uploading}
         >
-          {busy ? "Saving your look…" : "This is me. Let’s chat."}
+          {uploading ? "Uploading photo…" : busy ? "Saving your look…" : "This is me. Let’s chat."}
           <FiArrowRight />
         </button>
         <button

@@ -25,6 +25,7 @@ export default function Contacts({
   const [query, setQuery] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [groupsOnly, setGroupsOnly] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [favorites, setFavorites] = useLocalPreference(
     `ksvid-favorites:${currentUser._id}`,
     [],
@@ -39,7 +40,8 @@ export default function Contacts({
       (contact) =>
         contact.username.toLowerCase().includes(query.toLowerCase()) &&
         (!favoritesOnly || favorites.includes(contact._id)) &&
-        (!groupsOnly || contact.isGroup),
+        (!groupsOnly || contact.isGroup) &&
+        (!unreadOnly || unread[contact._id] > 0),
     )
     .sort(
       (a, b) =>
@@ -80,14 +82,22 @@ export default function Contacts({
         aria-label="Filter conversations"
       >
         <button
-          className={!favoritesOnly && !groupsOnly ? "selected" : ""}
-          aria-pressed={!favoritesOnly && !groupsOnly}
+          className={!favoritesOnly && !groupsOnly && !unreadOnly ? "selected" : ""}
+          aria-pressed={!favoritesOnly && !groupsOnly && !unreadOnly}
           onClick={() => {
             setFavoritesOnly(false);
             setGroupsOnly(false);
+            setUnreadOnly(false);
           }}
         >
           All chats
+        </button>
+        <button
+          className={unreadOnly ? "selected" : ""}
+          aria-pressed={unreadOnly}
+          onClick={() => { setUnreadOnly(true); setFavoritesOnly(false); setGroupsOnly(false); }}
+        >
+          Unread
         </button>
         <button
           className={favoritesOnly ? "selected" : ""}
@@ -95,6 +105,7 @@ export default function Contacts({
           onClick={() => {
             setFavoritesOnly(true);
             setGroupsOnly(false);
+            setUnreadOnly(false);
           }}
         >
           <FiStar /> Favorites <span>{favoriteCount}</span>
@@ -105,6 +116,7 @@ export default function Contacts({
           onClick={() => {
             setGroupsOnly(true);
             setFavoritesOnly(false);
+            setUnreadOnly(false);
           }}
         >
           <FiUsers /> Groups
@@ -112,7 +124,9 @@ export default function Contacts({
       </div>
       <div className="list-heading">
         <span>
-          {groupsOnly
+          {unreadOnly
+            ? "Unread conversations"
+            : groupsOnly
             ? "Your groups"
             : favoritesOnly
               ? "Your favorite people"
@@ -140,14 +154,18 @@ export default function Contacts({
             <h3>
               {query
                 ? "No matches yet"
-                : favoritesOnly
+                : unreadOnly
+                  ? "All caught up"
+                  : favoritesOnly
                   ? "Keep your people close"
                   : "Room for someone new"}
             </h3>
             <p>
               {query
                 ? "Try a different name."
-                : favoritesOnly
+                : unreadOnly
+                  ? "New messages will appear here."
+                  : favoritesOnly
                   ? "Star a conversation to find it here."
                   : "Other registered members will appear here."}
             </p>

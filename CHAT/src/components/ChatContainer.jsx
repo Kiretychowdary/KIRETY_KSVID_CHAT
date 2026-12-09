@@ -17,10 +17,12 @@ import Message from "./Message";
 import PhotoViewer from "./PhotoViewer";
 import { getAttachment } from "../utils/attachments";
 import Avatar from "./Avatar";
+import { uploadIcon } from "../utils/iconUpload";
 import {
   sendMessageRoute,
   getMessagesRoute,
   readMessagesRoute,
+  groupsRoute,
 } from "../utils/APIRoutes";
 
 export default function ChatContainer({
@@ -32,6 +34,7 @@ export default function ChatContainer({
   onBack,
   connected,
   theme,
+  onGroupUpdated,
 }) {
   const [photoIndex, setPhotoIndex] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -39,6 +42,8 @@ export default function ChatContainer({
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [details, setDetails] = useState(false);
+  const [iconBusy, setIconBusy] = useState(false);
+  const [iconError, setIconError] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [replyTo, setReplyTo] = useState(null);
@@ -453,6 +458,32 @@ export default function ChatContainer({
               {isGroup ? "Group conversation" : "One-to-one conversation"}
             </span>
           </div>
+          {isGroup && currentChat.admin?._id === currentUser._id && (
+            <div className="details-icon-edit">
+              <label className="icon-upload-label">
+                Change group icon
+                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={iconBusy}
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    setIconBusy(true);
+                    setIconError("");
+                    try {
+                      const avatarImage = await uploadIcon(file);
+                      const { data } = await axios.patch(`${groupsRoute}/${currentChat._id}/icon`, { avatarImage });
+                      onGroupUpdated(data.data);
+                    } catch (uploadError) {
+                      setIconError(uploadError.response?.data?.message || uploadError.message);
+                    } finally {
+                      setIconBusy(false);
+                      event.target.value = "";
+                    }
+                  }} />
+              </label>
+              {iconBusy && <span role="status">Saving icon…</span>}
+              {iconError && <p role="alert" className="form-error">{iconError}</p>}
+            </div>
+          )}
           {isGroup && (
             <div className="group-members">
               <h4>Members · {currentChat.members.length}</h4>

@@ -10,6 +10,14 @@ const origins = [
 ];
 function createServer() {
   const app = express();
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Permissions-Policy", "camera=(self), microphone=(self)");
+    next();
+  });
   app.use(cors({ origin: origins, credentials: true }));
   app.use(express.json({ limit: "256kb" }));
   app.get("/", (req, res) =>
@@ -29,6 +37,7 @@ function createServer() {
   app.use("/api/messages", authenticate, require("./routes/messagesRoutes"));
   app.use("/api/groups", authenticate, require("./routes/groupRoutes"));
   app.use("/api/files", authenticate, require("./routes/fileRoutes"));
+  app.use("/api/calls", authenticate, require("./routes/callRoutes"));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     const status =

@@ -8,10 +8,12 @@ export default function Avatar({ user, size = "medium" }) {
       className={`person-avatar avatar-${size} avatar-tone-${hue}`}
       aria-hidden="true"
     >
-      {user?.isGroup ? (
+      {user?.avatarImage ? (
+        <img src={user.avatarImage.startsWith("https://res.cloudinary.com/")
+          ? user.avatarImage
+          : `data:image/svg+xml;base64,${user.avatarImage}`} alt="" />
+      ) : user?.isGroup ? (
         <FiUsers />
-      ) : user?.avatarImage ? (
-        <img src={`data:image/svg+xml;base64,${user.avatarImage}`} alt="" />
       ) : (
         name.slice(0, 2).toUpperCase()
       )}

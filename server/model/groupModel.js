@@ -16,6 +16,7 @@ module.exports = mongoose.model(
         ref: "User",
         required: true,
       },
+      avatarImage: { type: String, default: "" },
     },
     { timestamps: true },
   ),

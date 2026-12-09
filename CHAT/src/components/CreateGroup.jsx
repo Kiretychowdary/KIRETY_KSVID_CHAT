@@ -4,6 +4,7 @@ import axios from "axios";
 import Dialog from "./Dialog";
 import Avatar from "./Avatar";
 import { groupsRoute } from "../utils/APIRoutes";
+import { uploadIcon } from "../utils/iconUpload";
 
 export default function CreateGroup({ contacts, onClose, onCreated }) {
   const [name, setName] = useState("");
@@ -11,15 +12,18 @@ export default function CreateGroup({ contacts, onClose, onCreated }) {
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [avatarImage, setAvatarImage] = useState("");
+  const [uploading, setUploading] = useState(false);
   const submit = async (event) => {
     event.preventDefault();
-    if (!name.trim() || !selected.length || busy) return;
+    if (!name.trim() || !selected.length || busy || uploading) return;
     setBusy(true);
     setError("");
     try {
       const { data } = await axios.post(groupsRoute, {
         name: name.trim(),
         members: selected,
+        avatarImage: avatarImage || undefined,
       });
       onCreated(data.data);
       onClose();
@@ -49,11 +53,24 @@ export default function CreateGroup({ contacts, onClose, onCreated }) {
         <FiX />
       </button>
       <div className="group-symbol">
-        <FiUsers />
+        {avatarImage ? <img src={avatarImage} alt="" /> : <FiUsers />}
       </div>
       <h2>Bring your people together.</h2>
       <p>A shared space for plans, photos, and everyday moments.</p>
       <form onSubmit={submit}>
+        <label className="icon-upload-label">
+          Group icon (optional)
+          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || uploading}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setUploading(true);
+              setError("");
+              try { setAvatarImage(await uploadIcon(file)); }
+              catch (uploadError) { setError(uploadError.message); }
+              finally { setUploading(false); event.target.value = ""; }
+            }} />
+        </label>
         <label className="group-name-label">
           Group name
           <input
@@ -124,10 +141,10 @@ export default function CreateGroup({ contacts, onClose, onCreated }) {
         <button
           className="primary-button"
           type="submit"
-          disabled={busy || !name.trim() || !selected.length}
+          disabled={busy || uploading || !name.trim() || !selected.length}
         >
           <FiUsers />
-          {busy ? "Creating…" : "Create group"}
+          {uploading ? "Uploading icon…" : busy ? "Creating…" : "Create group"}
         </button>
       </form>
     </Dialog>

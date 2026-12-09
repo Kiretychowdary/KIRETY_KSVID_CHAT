@@ -28,6 +28,7 @@ import {
   groupsRoute,
   unreadRoute,
   logoutRoute,
+  callsRoute,
 } from "../utils/APIRoutes";
 import { io } from "socket.io-client";
 import useLocalPreference from "../hooks/useLocalPreference";
@@ -47,6 +48,7 @@ export default function Chat() {
   const [contacts, setContacts] = useState([]);
   const [groups, setGroups] = useState([]);
   const [unread, setUnread] = useState({});
+  const unreadTotal = Object.values(unread).reduce((sum, count) => sum + Number(count || 0), 0);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [currentChat, setCurrentChat] = useState(null);
@@ -57,6 +59,29 @@ export default function Chat() {
   const [retry, setRetry] = useState(0);
   const [connected, setConnected] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [view, setView] = useState("chats");
+  const [callHistory, setCallHistory] = useState([]);
+  const [callsLoading, setCallsLoading] = useState(false);
+  const [callsError, setCallsError] = useState(false);
+  useEffect(() => {
+    document.title = unreadTotal ? `(${unreadTotal > 99 ? "99+" : unreadTotal}) KSVID Chat` : "KSVID Chat";
+    return () => { document.title = "KSVID Chat"; };
+  }, [unreadTotal]);
+  const refreshCalls = async () => {
+    setCallsLoading(true);
+    setCallsError(false);
+    try {
+      const { data } = await axios.get(callsRoute);
+      setCallHistory(data.data);
+    } catch {
+      setCallsError(true);
+    } finally {
+      setCallsLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (view === "calls" && currentUser) refreshCalls();
+  }, [view, currentUser]);
   useEffect(() => {
     try {
       const user = JSON.parse(localStorage.getItem("chat-app-user"));
@@ -89,6 +114,10 @@ export default function Chat() {
       refreshUnread();
     });
     connection.on("message-status", refreshUnread);
+    connection.on("call-history-updated", () => {
+      axios.get(callsRoute).then(({ data }) => setCallHistory(data.data)).catch(() => {});
+    });
+    connection.on("call-error", ({ message }) => toast.error(message));
     connection.on("group-created", (group) =>
       setGroups((previous) =>
         previous.some((item) => item._id === group._id)
@@ -96,6 +125,10 @@ export default function Chat() {
           : [group, ...previous],
       ),
     );
+    connection.on("group-updated", (group) => {
+      setGroups((previous) => previous.map((item) => item._id === group._id ? group : item));
+      setCurrentChat((previous) => previous?._id === group._id ? group : previous);
+    });
     window.addEventListener("focus", refreshUnread);
     connection.on("connect", () => {
       refreshUnread();
@@ -114,7 +147,7 @@ export default function Chat() {
       if (callRef.current) {
         connection.emit("reject-call", {
           to: data.fromUserId,
-          from: currentUser._id,
+          callId: data.callId,
         });
         return;
       }
@@ -172,7 +205,7 @@ export default function Chat() {
     }
     if (callRef.current || !currentChat || currentChat.isGroup) return;
     callRef.current = currentChat._id;
-    setActiveCall({ type, contact: currentChat, isIncoming: false });
+    setActiveCall({ type, contact: currentChat, isIncoming: false, callId: crypto.randomUUID() });
   };
   const answer = () => {
     const contact = contacts.find(
@@ -183,20 +216,22 @@ export default function Chat() {
       contact,
       isIncoming: true,
       signal: incomingCall.signal,
+      callId: incomingCall.callId,
     });
+    setView("chats");
     setCurrentChat(contact);
     setIncomingCall(null);
   };
   const reject = () => {
     socket.current?.emit("reject-call", {
       to: incomingCall.fromUserId,
-      from: currentUser._id,
+      callId: incomingCall.callId,
     });
     endCall();
   };
   const logout = async () => {
     try {
-      await axios.post(logoutRoute);
+      await axios.post(logoutRoute, {}, { timeout: 3000 });
     } catch {
       /* Always clear the local session. */
     }
@@ -214,26 +249,36 @@ export default function Chat() {
   return (
     <div
       data-theme={theme}
-      className={`ksvid-ui workspace ${currentChat ? "has-conversation" : ""}`}
+      className={`ksvid-ui workspace ${view === "chats" && currentChat ? "has-conversation" : ""} ${view === "calls" ? "showing-calls" : ""}`}
     >
       <ToastContainer position="top-right" theme={theme} />
       <nav className="navigation-rail" aria-label="Main navigation">
         <button
           className="rail-brand"
-          onClick={() => setCurrentChat(null)}
+          onClick={() => { setView("chats"); setCurrentChat(null); }}
           aria-label="KSVID home"
         >
           <Brand compact />
         </button>
         <div className="rail-middle">
           <button
-            className="rail-button selected"
+            className={`rail-button ${view === "chats" ? "selected" : ""}`}
             aria-label="Messages"
             title="Messages"
-            onClick={() => setCurrentChat(null)}
+            onClick={() => { setView("chats"); setCurrentChat(null); }}
           >
             <FiMessageSquare />
             <span>Chats</span>
+            {unreadTotal > 0 && <span className="rail-unread-badge" aria-label={`${unreadTotal} unread messages`}>{unreadTotal > 99 ? "99+" : unreadTotal}</span>}
+          </button>
+          <button
+            className={`rail-button ${view === "calls" ? "selected" : ""}`}
+            aria-label="Call history"
+            title="Call history"
+            onClick={() => setView("calls")}
+          >
+            <FiPhone />
+            <span>Calls</span>
           </button>
           <button
             className={`rail-button ${profileOpen ? "selected" : ""}`}
@@ -268,6 +313,15 @@ export default function Chat() {
           <Brand />
           <div className="topbar-right">
             <button
+              className="icon-button mobile-calls"
+              onClick={() => setView(view === "calls" ? "chats" : "calls")}
+              aria-label={view === "calls" ? "Show chats" : "Show call history"}
+              title={view === "calls" ? "Chats" : "Calls"}
+            >
+              {view === "calls" ? <FiMessageSquare /> : <FiPhone />}
+            </button>
+            {unreadTotal > 0 && <span className="mobile-unread-badge" aria-label={`${unreadTotal} unread messages`}>{unreadTotal > 99 ? "99+" : unreadTotal}</span>}
+            <button
               className="icon-button theme-toggle"
               onClick={() => setTheme(theme === "light" ? "dark" : "light")}
               aria-label={
@@ -300,7 +354,7 @@ export default function Chat() {
           </div>
         </header>
         <div className="workspace-content">
-          <Contacts
+          {view === "chats" && <Contacts
             contacts={[...groups, ...contacts]}
             unread={unread}
             onCreateGroup={() => setCreatingGroup(true)}
@@ -310,9 +364,36 @@ export default function Chat() {
             loading={loadingContacts}
             error={contactsError}
             retry={() => setRetry((value) => value + 1)}
-          />
+          />}
           <main className="conversation-area">
-            {currentChat ? (
+            {view === "calls" ? (
+              <div className="calls-page">
+                <span className="eyebrow">STAY CONNECTED</span>
+                <h2>Call history</h2>
+                <p>Voice and video calls with your people.</p>
+                {callsLoading && <p role="status">Loading calls…</p>}
+                {callsError && <button className="text-button" onClick={refreshCalls}>Could not load calls. Try again</button>}
+                {!callsLoading && !callsError && callHistory.length === 0 && <p>No calls yet. Open a chat to start one.</p>}
+                <div className="calls-list">
+                  {callHistory.map((call) => {
+                    const outgoing = call.caller?._id === currentUser._id;
+                    const person = outgoing ? call.callee : call.caller;
+                    const canCall = person?._id && contacts.some((contact) => contact._id === person._id);
+                    return (
+                      <div className="call-history-item" key={call._id}>
+                        <Avatar user={person || { username: "Unknown" }} size="small" />
+                        <div>
+                          <strong>{person?.username || "Unknown user"}</strong>
+                          <span>{outgoing ? "Outgoing" : "Incoming"} {call.type} · {call.status}</span>
+                        </div>
+                        <time dateTime={call.createdAt}>{new Date(call.createdAt).toLocaleString()}</time>
+                        {canCall && <button className="icon-button" aria-label={`Open chat with ${person.username}`} onClick={() => { setCurrentChat(contacts.find((contact) => contact._id === person._id)); setView("chats"); }}><FiArrowRight /></button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : currentChat ? (
               <ChatContainer
                 key={currentChat._id}
                 currentChat={currentChat}
@@ -323,6 +404,10 @@ export default function Chat() {
                 onBack={() => setCurrentChat(null)}
                 onVoiceCall={() => startCall("voice")}
                 onVideoCall={() => startCall("video")}
+                onGroupUpdated={(group) => {
+                  setGroups((previous) => previous.map((item) => item._id === group._id ? group : item));
+                  setCurrentChat(group);
+                }}
               />
             ) : (
               <div className="welcome-space">
@@ -469,6 +554,7 @@ export default function Chat() {
             isIncoming={activeCall.isIncoming}
             callerSignal={activeCall.signal}
             video={activeCall.type === "video"}
+            callId={activeCall.callId}
           />
         </Suspense>
       )}
