@@ -4,11 +4,9 @@
  * Author: Kirety
  */
 
-// Base server URL - change this based on your environment
-// export const host = "https://kirety-ksvid-chat.onrender.com";
-// For local development, uncomment the line below:
+// Override VITE_API_URL to use a different backend, such as localhost.
 export const host = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000"
+  import.meta.env.VITE_API_URL || "https://kirety-ksvid-chat.onrender.com"
 ).replace(/\/$/, "");
 
 // Authentication routes
